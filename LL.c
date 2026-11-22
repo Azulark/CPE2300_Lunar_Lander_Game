@@ -10,8 +10,12 @@
 #define SCREEN_WIDTH 1000       
 #define SCREEN_HEIGHT 600
 
-float rocket_x = 300;
-float rocket_y = 200;
+#include <math.h>  // sinf, cosf
+
+Vector2 position     = {300.0f, 200.0f};  // pixels
+Vector2 velocity     = {0.0f, 0.0f};      // pixels per second
+Vector2 acceleration = {0.0f, 0.0f};      // pixels per second squared
+
 float rocket_angle = 0.0f;
 float rotation_speed = 90.0f;
 
@@ -41,7 +45,7 @@ void DrawTerrain(void) {
 // rocket
 void DrawRocket(void)
 {
-    Vector2 center = {rocket_x, rocket_y};
+    Vector2 center = position;
 
     Vector2 left_leg_start = RotatePoint(
         (Vector2){-15, 15}, center, rocket_angle
@@ -75,7 +79,7 @@ void DrawRocket(void)
 
     // Main rocket body
     DrawRectanglePro(
-    (Rectangle){rocket_x, rocket_y, 30, 50},
+    (Rectangle){position.x, position.y, 30, 50},
     (Vector2){15, 30},
     rocket_angle,
     WHITE
@@ -104,21 +108,60 @@ void DrawLandingPad(void)
     DrawLine(740, 473, 740, 485, GREEN);
 }
 
+void UpdatePhysics(float dt)
+{
+    const float gravity = 60.0f;       // pixels/s² downward
+    const float max_thrust = 120.0f;   // pixels/s² at full throttle
+    static float throttle = 0.0f;      // 0 = engine off, 1 = full power
+
+    if (IsKeyDown(KEY_W)) throttle += dt;
+    if (IsKeyDown(KEY_S)) throttle -= dt;
+
+    if (throttle > 1.0f) throttle = 1.0f;
+    if (throttle < 0.0f) throttle = 0.0f;
+
+    float angle = rocket_angle * DEG2RAD;
+    float thrust = throttle * max_thrust;
+
+    acceleration.x = thrust * sinf(angle);
+    acceleration.y = gravity - thrust * cosf(angle);
+
+    velocity.x += acceleration.x * dt;
+    velocity.y += acceleration.y * dt;
+
+    position.x += velocity.x * dt;
+    position.y += velocity.y * dt;
+}
+
+
 // main game loop
 int main(void) {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Lunar Lander");
     SetTargetFPS(60);
 
+    bool frozen = false;
+
     while (!WindowShouldClose()) {
-        rocket_angle = UpdateRotation(rocket_angle, rotation_speed, GetFrameTime());
-        BeginDrawing();
-        DrawBackground();
-        DrawTerrain();
-        DrawRocket();
-        DrawLandingPad();
-        DrawText(TextFormat("Angle: %.1f", rocket_angle), 20, 20, 20, YELLOW);
-        EndDrawing();
+        if (!frozen) {
+            float dt = GetFrameTime();
+            rocket_angle = UpdateRotation(rocket_angle, rotation_speed, dt);
+            UpdatePhysics(dt);
+
+            if (position.y >= SCREEN_HEIGHT - 150) {
+            position.y = SCREEN_HEIGHT - 150;
+            frozen = true;
+            }
+        }
+
+    BeginDrawing();
+    DrawBackground();
+    DrawTerrain();
+    DrawRocket();
+    DrawLandingPad();
+    DrawText(TextFormat("Angle: %.1f", rocket_angle), 20, 20, 20, YELLOW);
+    EndDrawing();
     }
+    
 
     CloseWindow();
     return 0;
